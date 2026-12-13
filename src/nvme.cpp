@@ -270,3 +270,25 @@ void NvmeClient::smartLog(const QString &device, std::function<void(SmartLog)> c
             cb(log);
         });
 }
+void NvmeClient::idCtrlCapacity(const QString &device, std::function<void(qint64)> cb)
+{
+    run({QStringLiteral("id-ctrl"), device, QStringLiteral("-o"), QStringLiteral("json")},
+        [cb](QByteArray out, QString, int exitCode) {
+            if (exitCode != 0 || out.isEmpty()) {
+                cb(0);
+                return;
+            }
+            QJsonParseError perr;
+            const QJsonDocument doc = QJsonDocument::fromJson(out, &perr);
+            if (!doc.isObject()) {
+                cb(0);
+                return;
+            }
+            // tnvmcap is a 16-byte little-endian value; nvme-cli renders it as a
+            // decimal string in JSON output.
+            const QJsonValue v = doc.object().value("tnvmcap");
+            bool ok = false;
+            qint64 bytes = v.toString().toLongLong(&ok);
+            cb(ok ? bytes : 0);
+        });
+}

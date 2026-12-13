@@ -254,6 +254,44 @@ void DriveCard::setTemperatureHistory(const QList<double> &celsius)
     m_spark->setData(celsius);
 }
 
+void DriveCard::setCapacityBytes(qint64 bytes)
+{
+    m_capacityBytes = bytes;
+    if (m_writtenTb > 0) {
+        updateWriteLabel();
+        m_writeBar->setValue(qBound(0, int(endurancePercent(m_writtenTb)), 100));
+    }
+}
+
+double DriveCard::estimatedRatedTbw() const
+{
+    if (m_capacityBytes <= 0)
+        return 0;
+    return m_capacityBytes / (1024.0 * 1024.0 * 1024.0 * 1024.0) * 400.0;
+}
+
+void DriveCard::updateWriteLabel()
+{
+    const double rated = estimatedRatedTbw();
+    if (rated > 0)
+        m_writeValue->setText(QStringLiteral("%1 / ~%2 TB (est.)")
+                                  .arg(m_writtenTb, 0, 'f', 1)
+                                  .arg(rated, 0, 'f', 0));
+    else
+        m_writeValue->setText(QStringLiteral("%1 TB").arg(m_writtenTb, 0, 'f', 1));
+}
+
+double DriveCard::endurancePercent(double writtenTb) const
+{
+    // NVMe exposes no standard TBW field, so estimate the rated endurance from
+    // total capacity using a typical consumer TLC/QLC heuristic of ~400 TBW per
+    // TiB of capacity. With no capacity info, fall back to a 1 PiB scale.
+    const double ratedTbw = estimatedRatedTbw();
+    if (ratedTbw <= 0)
+        return writtenTb / 1024.0 * 100.0;
+    return writtenTb / ratedTbw * 100.0;
+}
+
 void DriveCard::applySmart(const SmartLog &log)
 {
     if (!log.ok) {
@@ -296,10 +334,10 @@ void DriveCard::applySmart(const SmartLog &log)
                              ? QStringLiteral("<b style='color:#e74c3c'>%1 %</b>").arg(used)
                              : QStringLiteral("%1 %").arg(used));
 
-    // Written (relative bar: full scale at 1 PiB written, purely illustrative)
-    const double writtenTB = log.dataUnitsWritten() * 512000.0 / 1e12;
-    m_writeValue->setText(QStringLiteral("%1 TB").arg(writtenTB, 0, 'f', 1));
-    m_writeBar->setValue(qBound(0, int(writtenTB / 1024.0 * 100.0), 100));
+    // Written vs estimated rated endurance (TBW heuristic, see endurancePercent).
+    m_writtenTb = log.dataUnitsWritten() * 512000.0 / 1e12;
+    updateWriteLabel();
+    m_writeBar->setValue(qBound(0, int(endurancePercent(m_writtenTb)), 100));
 
     // Power on
     m_powerValue->setText(QStringLiteral("%1 h · %2 power cycles · %3 unsafe shutdowns")

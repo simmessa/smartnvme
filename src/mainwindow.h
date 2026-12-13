@@ -52,6 +52,8 @@ private:
 
     // Per-drive temperature history for the sparkline
     QMap<QString, QList<double>> m_tempHistory;
+    // Per-drive total capacity in bytes (id-ctrl tnvmcap), cached
+    QMap<QString, qint64> m_capacityBytes;
 
     // Toolbar
     QComboBox *m_intervalCombo = nullptr;

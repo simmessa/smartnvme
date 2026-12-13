@@ -55,6 +55,9 @@ public:
 
     void applySmart(const SmartLog &log);
     void setTemperatureHistory(const QList<double> &celsius);
+    // Total drive capacity in bytes (from id-ctrl tnvmcap); used to scale the
+    // written-TB bar against an estimated rated endurance (TBW). 0 = unknown.
+    void setCapacityBytes(qint64 bytes);
 
     QString lastVerdict() const { return m_verdict; }
 
@@ -75,4 +78,12 @@ private:
     QLabel *m_warnLabel = nullptr;
     QProgressBar *m_writeBar = nullptr;
     QString m_verdict;
+    qint64 m_capacityBytes = 0;
+    double m_writtenTb = 0.0; // cached so setCapacityBytes can re-render
+
+    // Percent of estimated rated endurance (TBW) consumed by m_writtenTb.
+    double endurancePercent(double writtenTb) const;
+    // Estimated rated endurance in TB from capacity (0 if unknown).
+    double estimatedRatedTbw() const;
+    void updateWriteLabel();
 };

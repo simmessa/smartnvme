@@ -61,6 +61,11 @@ public:
     void smartLog(const QString &device,
                   std::function<void(SmartLog)> cb);
 
+    // Fetch total NVM capacity (tnvmcap, bytes) via `nvme id-ctrl <dev> -o json`.
+    // 0 when unavailable.
+    void idCtrlCapacity(const QString &device,
+                        std::function<void(qint64 bytes)> cb);
+
 private:
     struct Job {
         QStringList args;

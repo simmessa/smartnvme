@@ -403,6 +403,19 @@ void MainWindow::showDrives(const QList<NvmeDrive> &drives, const QString &error
     m_messageLabel->hide();
     m_scroll->show();
     rebuildCards(drives);
+
+    // Fetch total capacity (id-ctrl tnvmcap) so the written-TB bar can be
+    // scaled against estimated rated endurance. Cached per drive.
+    for (const NvmeDrive &d : drives) {
+        if (m_capacityBytes.contains(d.hostPath))
+            continue;
+        m_client->idCtrlCapacity(d.hostPath, [this, path = d.hostPath](qint64 bytes) {
+            if (bytes > 0)
+                m_capacityBytes.insert(path, bytes);
+            if (auto *card = m_cards.value(path))
+                card->setCapacityBytes(bytes);
+        });
+    }
 }
 
 void MainWindow::rebuildCards(const QList<NvmeDrive> &drives)
@@ -417,6 +430,7 @@ void MainWindow::rebuildCards(const QList<NvmeDrive> &drives)
             it.value()->deleteLater();
             it = m_cards.erase(it);
             m_tempHistory.remove(path);
+            m_capacityBytes.remove(path);
         } else {
             ++it;
         }
