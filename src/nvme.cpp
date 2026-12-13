@@ -270,6 +270,53 @@ void NvmeClient::smartLog(const QString &device, std::function<void(SmartLog)> c
             cb(log);
         });
 }
+namespace {
+
+// tnvmcap is a 16-byte little-endian value. Depending on nvme-cli version it
+// appears in JSON as a decimal string, a hex string of the raw LE bytes, a
+// JSON number, or an array of byte values. Handle all of them.
+qint64 parseTnvmcap(const QJsonValue &v)
+{
+    if (v.isDouble())
+        return static_cast<qint64>(v.toDouble());
+
+    if (v.isArray()) {
+        // Byte array, little-endian (last byte is most significant).
+        const QJsonArray a = v.toArray();
+        qint64 n = 0;
+        for (int i = a.size() - 1; i >= 0; --i)
+            n = (n << 8) | static_cast<quint8>(a[i].toInt());
+        return n;
+    }
+
+    const QString s = v.toString();
+    if (s.isEmpty())
+        return 0;
+    bool ok = false;
+    const qint64 decimal = s.toLongLong(&ok);
+    if (ok)
+        return decimal;
+
+    // Hex string of raw little-endian bytes (e.g. "0000e87648cd1d05...").
+    static const QString kHex = "0123456789abcdefABCDEF";
+    if (s.size() % 2 != 0)
+        return 0;
+    for (const QChar &c : s)
+        if (!kHex.contains(c))
+            return 0;
+    qint64 n = 0;
+    for (int i = s.size() - 2; i >= 0; i -= 2) {
+        bool bOK = false;
+        const qint64 b = s.mid(i, 2).toLongLong(&bOK, 16);
+        if (!bOK)
+            return 0;
+        n = (n << 8) | static_cast<quint8>(b);
+    }
+    return n;
+}
+
+} // namespace
+
 void NvmeClient::idCtrlCapacity(const QString &device, std::function<void(qint64)> cb)
 {
     run({QStringLiteral("id-ctrl"), device, QStringLiteral("-o"), QStringLiteral("json")},
@@ -284,11 +331,6 @@ void NvmeClient::idCtrlCapacity(const QString &device, std::function<void(qint64
                 cb(0);
                 return;
             }
-            // tnvmcap is a 16-byte little-endian value; nvme-cli renders it as a
-            // decimal string in JSON output.
-            const QJsonValue v = doc.object().value("tnvmcap");
-            bool ok = false;
-            qint64 bytes = v.toString().toLongLong(&ok);
-            cb(ok ? bytes : 0);
+            cb(parseTnvmcap(doc.object().value("tnvmcap")));
         });
 }
