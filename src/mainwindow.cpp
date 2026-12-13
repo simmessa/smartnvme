@@ -67,7 +67,6 @@ MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
 {
     setWindowTitle(tr("SmartNVMe"));
-    resize(760, 640);
 
     QApplication::setQuitOnLastWindowClosed(false); // tray keeps the app alive
 
@@ -79,6 +78,10 @@ MainWindow::MainWindow(QWidget *parent)
 
     // Restore persisted settings.
     QSettings settings;
+    if (!settings.value("windowGeometry").toByteArray().isEmpty())
+        restoreGeometry(settings.value("windowGeometry").toByteArray());
+    else
+        resize(760, 640);
     m_intervalIndex = settings.value("intervalIndex", 2).toInt();
     if (m_intervalIndex < 0 || m_intervalIndex > 5)
         m_intervalIndex = 2;
@@ -192,6 +195,11 @@ void MainWindow::buildTray()
         qApp->quit();
     });
 
+    // Window may be hidden (in tray) when quitting — persist geometry anyway.
+    connect(qApp, &QApplication::aboutToQuit, this, [this]() {
+        QSettings().setValue("windowGeometry", saveGeometry());
+    });
+
     m_tray->setContextMenu(m_trayMenu);
     connect(m_tray, &QSystemTrayIcon::activated, this, &MainWindow::onTrayActivated);
     m_tray->show();
@@ -219,6 +227,8 @@ void MainWindow::toggleMainWindow()
 
 void MainWindow::closeEvent(QCloseEvent *event)
 {
+    QSettings().setValue("windowGeometry", saveGeometry());
+
     // Minimize to tray instead of quitting when a tray is available.
     if (m_tray && !m_quitting) {
         hide();
