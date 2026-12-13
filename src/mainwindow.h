@@ -7,7 +7,6 @@
 #include <QSystemTrayIcon>
 
 class QAction;
-class QCheckBox;
 class QComboBox;
 class QDriveHistoryStore;
 class DriveCard;
@@ -28,7 +27,6 @@ protected:
 private slots:
     void refresh();
     void onIntervalChanged(int index);
-    void onSudoToggled(bool on);
     void onTrayActivated(QSystemTrayIcon::ActivationReason reason);
     void setCustomInterval();
 
@@ -41,6 +39,7 @@ private:
     void updateTrayState();
     void applyInterval();
     void toggleMainWindow();
+    void promptRootPassword(bool atLaunch);
 
     NvmeClient *m_client = nullptr;
 
@@ -56,8 +55,6 @@ private:
 
     // Toolbar
     QComboBox *m_intervalCombo = nullptr;
-    QCheckBox *m_sudoCheck = nullptr;
-    QAction *m_sudoTrayAction = nullptr;
     QLabel *m_statusLabel = nullptr;
 
     // Refresh timer & settings

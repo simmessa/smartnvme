@@ -17,7 +17,12 @@ A small Linux Qt 5 GUI for checking the health of NVMe drives, using
   - Context menu: show/hide, refresh interval, refresh now, sudo toggle, quit
   - Closing the window minimizes to the tray instead of quitting
 - Data via `nvme list -o json` + `nvme smart-log <dev> -o json`
-- Optional "sudo" toggle (SMART log reads need root)
+- **Root authentication on launch**: SMART log reads need root, so the app
+  asks for the root password at startup (skipped if already running as root).
+  The password is validated via `sudo -S -v`, kept in memory only (never on
+  disk), and every nvme call runs through `sudo -S`. Cancel to continue in
+  limited mode (drive list only); re-authenticate later via tray menu →
+  "Enter root password…".
 
 ## Dependencies
 

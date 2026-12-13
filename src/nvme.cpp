@@ -129,21 +129,56 @@ QString SmartLog::healthDetail() const
 
 // ---------- NvmeClient ----------
 
-NvmeClient::NvmeClient(bool useSudo, QObject *parent)
-    : QObject(parent), m_useSudo(useSudo)
+NvmeClient::NvmeClient(QObject *parent)
+    : QObject(parent)
 {
 }
 
 void NvmeClient::run(QStringList args, std::function<void(QByteArray, QString, int)> cb)
 {
-    if (m_useSudo) {
+    if (!m_rootPassword.isEmpty()) {
+        // `sudo -S` reads the password from stdin; -p '' suppresses the prompt
+        // text, -k forces re-authentication so a cached ticket is not assumed.
         QStringList wrapped;
-        wrapped << "-n" << "nvme";
+        wrapped << "-S" << "-p" << "" << "-k" << "--" << nvmeBinary();
         wrapped << args;
-        startProcess("sudo", wrapped, cb);
-    } else {
-        startProcess(nvmeBinary(), args, cb);
+        auto *proc = new QProcess(this);
+        proc->start("sudo", wrapped);
+        ++m_active;
+        QObject::connect(proc, &QProcess::started, proc, [this, proc]() {
+            proc->write(m_rootPassword.toUtf8() + "\n");
+        });
+        QObject::connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
+                         this, [proc, cb, this](int exitCode, QProcess::ExitStatus status) {
+                             QByteArray out = proc->readAllStandardOutput();
+                             --m_active;
+                             if (status == QProcess::CrashExit && out.isEmpty()) {
+                                 cb(QByteArray(),
+                                    QStringLiteral("failed to execute sudo"), -1);
+                             } else {
+                                 QString err = QString::fromUtf8(proc->readAllStandardError());
+                                 cb(out, err.trimmed(), exitCode);
+                             }
+                             proc->deleteLater();
+                         });
+        return;
     }
+    startProcess(nvmeBinary(), args, cb);
+}
+
+void NvmeClient::validateRootPassword(const QString &password,
+                                      std::function<void(bool)> cb)
+{
+    auto *proc = new QProcess;
+    proc->start("sudo", {"-S", "-p", "", "-k", "-v"});
+    QObject::connect(proc, &QProcess::started, proc, [proc, password]() {
+        proc->write(password.toUtf8() + "\n");
+    });
+    QObject::connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
+                     proc, [proc, cb](int exitCode, QProcess::ExitStatus) {
+                         cb(exitCode == 0);
+                         proc->deleteLater();
+                     });
 }
 
 void NvmeClient::startProcess(const QString &binary, const QStringList &args,

@@ -42,10 +42,15 @@ struct SmartLog {
 class NvmeClient : public QObject {
     Q_OBJECT
 public:
-    explicit NvmeClient(bool useSudo, QObject *parent = nullptr);
+    explicit NvmeClient(QObject *parent = nullptr);
 
-    void setUseSudo(bool useSudo) { m_useSudo = useSudo; }
-    bool useSudo() const { return m_useSudo; }
+    // When non-empty, nvme runs via `sudo -S` with this password (memory only).
+    void setRootPassword(const QString &password) { m_rootPassword = password; }
+    bool hasRootPassword() const { return !m_rootPassword.isEmpty(); }
+
+    // Validate a candidate root password via `sudo -S -v`. Async.
+    static void validateRootPassword(const QString &password,
+                                     std::function<void(bool ok)> cb);
 
     QString nvmeBinary() const { return QStringLiteral("nvme"); }
 
@@ -66,6 +71,6 @@ private:
     void startProcess(const QString &binary, const QStringList &args,
                       std::function<void(QByteArray, QString, int)> cb);
 
-    bool m_useSudo;
+    QString m_rootPassword;
     int m_active = 0;
 };

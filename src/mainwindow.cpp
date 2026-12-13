@@ -3,7 +3,7 @@
 #include <QApplication>
 #include "drivecard.h"
 
-#include <QCheckBox>
+#include <QLineEdit>
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QHBoxLayout>
@@ -21,6 +21,8 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QWidget>
+
+#include <unistd.h>
 
 namespace {
 
@@ -70,7 +72,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     QApplication::setQuitOnLastWindowClosed(false); // tray keeps the app alive
 
-    m_client = new NvmeClient(false, this);
+    m_client = new NvmeClient(this);
     m_timer = new QTimer(this);
     connect(m_timer, &QTimer::timeout, this, &MainWindow::refresh);
 
@@ -98,13 +100,56 @@ MainWindow::MainWindow(QWidget *parent)
     m_intervalIndex = settings.value("intervalIndex", 2).toInt();
     if (m_intervalIndex < 0 || m_intervalIndex > 5)
         m_intervalIndex = 2;
-    bool sudo = settings.value("useSudo", false).toBool();
-    m_sudoCheck->setChecked(sudo);
-    m_client->setUseSudo(sudo);
     m_intervalCombo->setCurrentIndex(m_intervalIndex);
     applyInterval();
 
-    QTimer::singleShot(100, this, &MainWindow::refresh);
+    // SMART log access needs root: ask for the root password on launch
+    // (unless we are already running as root). Cancelled → limited mode.
+    QTimer::singleShot(100, this, [this]() {
+        if (geteuid() == 0) {
+            m_statusLabel->setText(tr("Running as root"));
+            refresh();
+            return;
+        }
+        promptRootPassword(true);
+    });
+}
+
+void MainWindow::promptRootPassword(bool atLaunch)
+{
+    bool ok = false;
+    const QString password = QInputDialog::getText(
+        this, tr("Root password required"),
+        tr("SMART health data requires root privileges.\n"
+           "Enter the root password for this session "
+           "(it is never stored on disk):"),
+        QLineEdit::Password, QString(), &ok);
+    if (!ok || password.isEmpty()) {
+        if (atLaunch)
+            QMessageBox::information(
+                this, tr("Limited mode"),
+                tr("Continuing without root: drive list works, but SMART "
+                   "health data will not be available.\n\n"
+                   "Use tray menu → Enter root password to retry."));
+        m_statusLabel->setText(tr("No root password — SMART data unavailable"));
+        refresh();
+        return;
+    }
+
+    m_statusLabel->setText(tr("Verifying root password…"));
+    NvmeClient::validateRootPassword(password, [this, password](bool valid) {
+        if (!valid) {
+            QMessageBox::warning(this, tr("Authentication failed"),
+                                 tr("sudo rejected the password."));
+            m_statusLabel->setText(tr("Root authentication failed"));
+            if (!m_client->hasRootPassword())
+                refresh();
+            return;
+        }
+        m_client->setRootPassword(password);
+        m_statusLabel->setText(tr("Root access granted"));
+        refresh();
+    });
 }
 
 void MainWindow::buildUi()
@@ -125,14 +170,11 @@ void MainWindow::buildUi()
     refreshBtn->setText(tr("⟳ Refresh now"));
     auto *spacer = new QLabel(central);
     spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    m_sudoCheck = new QCheckBox(tr("sudo"), central);
-    m_sudoCheck->setToolTip(tr("Run nvme via sudo (SMART access needs root)"));
 
     toolbar->addWidget(intervalLabel);
     toolbar->addWidget(m_intervalCombo);
     toolbar->addWidget(refreshBtn);
     toolbar->addWidget(spacer);
-    toolbar->addWidget(m_sudoCheck);
     root->addLayout(toolbar);
 
     // Scrollable card dashboard
@@ -163,7 +205,6 @@ void MainWindow::buildUi()
     connect(refreshBtn, &QToolButton::clicked, this, &MainWindow::refresh);
     connect(m_intervalCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &MainWindow::onIntervalChanged);
-    connect(m_sudoCheck, &QCheckBox::toggled, this, &MainWindow::onSudoToggled);
 }
 
 void MainWindow::buildTray()
@@ -195,12 +236,8 @@ void MainWindow::buildTray()
     m_trayMenu->addSeparator();
     auto *refreshAction = m_trayMenu->addAction(tr("⟳ Refresh now"));
     connect(refreshAction, &QAction::triggered, this, &MainWindow::refresh);
-    auto *sudoAction = m_trayMenu->addAction(tr("Run nvme via sudo"));
-    sudoAction->setCheckable(true);
-    connect(sudoAction, &QAction::toggled, this, [this](bool on) {
-        if (m_sudoCheck->isChecked() != on)
-            m_sudoCheck->setChecked(on);
-    });
+    auto *rootAction = m_trayMenu->addAction(tr("🔑 Enter root password…"));
+    connect(rootAction, &QAction::triggered, this, [this]() { promptRootPassword(false); });
     m_trayMenu->addSeparator();
     auto *quitAction = m_trayMenu->addAction(tr("Quit"));
     connect(quitAction, &QAction::triggered, this, [this]() {
@@ -214,9 +251,6 @@ void MainWindow::buildTray()
     m_tray->setContextMenu(m_trayMenu);
     connect(m_tray, &QSystemTrayIcon::activated, this, &MainWindow::onTrayActivated);
     m_tray->show();
-
-    // Keep tray sudo action in sync with toolbar checkbox.
-    m_sudoTrayAction = sudoAction;
 }
 
 void MainWindow::onTrayActivated(QSystemTrayIcon::ActivationReason reason)
@@ -300,15 +334,6 @@ void MainWindow::applyInterval()
     }
 }
 
-void MainWindow::onSudoToggled(bool on)
-{
-    m_client->setUseSudo(on);
-    QSettings().setValue("useSudo", on);
-    if (m_sudoTrayAction && m_sudoTrayAction->isChecked() != on)
-        m_sudoTrayAction->setChecked(on);
-    refresh();
-}
-
 void MainWindow::setBusy(bool busy)
 {
     m_busy = busy;
@@ -356,8 +381,8 @@ void MainWindow::showDrives(const QList<NvmeDrive> &drives, const QString &error
 {
     if (!error.isEmpty()) {
         m_messageLabel->setText(tr("nvme list failed: %1\n\n"
-                                   "Tip: SMART access usually requires root — "
-                                   "tick the “sudo” box.").arg(error));
+                                   "Tip: SMART access requires root — use the "
+                                   "tray menu → “Enter root password…”.").arg(error));
         m_messageLabel->setStyleSheet("color:#e74c3c; font-size:13px;");
         m_messageLabel->show();
         m_scroll->hide();
