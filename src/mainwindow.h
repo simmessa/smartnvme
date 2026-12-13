@@ -62,6 +62,7 @@ private:
 
     // Refresh timer & settings
     QTimer *m_timer = nullptr;
+    QTimer *m_geometryTimer = nullptr;
     int m_intervalIndex = 2; // default: 30 s
 
     // Tray

@@ -73,6 +73,19 @@ MainWindow::MainWindow(QWidget *parent)
     m_client = new NvmeClient(false, this);
     m_timer = new QTimer(this);
     connect(m_timer, &QTimer::timeout, this, &MainWindow::refresh);
+
+    // Persist window geometry (size AND position) continuously, debounced.
+    m_geometryTimer = new QTimer(this);
+    m_geometryTimer->setSingleShot(true);
+    m_geometryTimer->setInterval(500);
+    connect(m_geometryTimer, &QTimer::timeout, this, [this]() {
+        QSettings().setValue("windowGeometry", saveGeometry());
+    });
+    connect(this, static_cast<void (QWidget::*)(const QPoint &)>(&QWidget::move),
+            this, [this]() { m_geometryTimer->start(); });
+    connect(this, static_cast<void (QWidget::*)(int, int)>(&QWidget::resize),
+            this, [this]() { m_geometryTimer->start(); });
+
     buildUi();
     buildTray();
 
@@ -192,13 +205,11 @@ void MainWindow::buildTray()
     auto *quitAction = m_trayMenu->addAction(tr("Quit"));
     connect(quitAction, &QAction::triggered, this, [this]() {
         m_quitting = true;
+        QSettings().setValue("windowGeometry", saveGeometry());
         qApp->quit();
     });
 
-    // Window may be hidden (in tray) when quitting — persist geometry anyway.
-    connect(qApp, &QApplication::aboutToQuit, this, [this]() {
-        QSettings().setValue("windowGeometry", saveGeometry());
-    });
+
 
     m_tray->setContextMenu(m_trayMenu);
     connect(m_tray, &QSystemTrayIcon::activated, this, &MainWindow::onTrayActivated);
