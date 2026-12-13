@@ -3,37 +3,73 @@
 #include "nvme.h"
 
 #include <QMainWindow>
-#include <QProcess>
+#include <QMap>
+#include <QSystemTrayIcon>
 
-class QListWidget;
-class QListWidgetItem;
-class QTextEdit;
-class QPushButton;
+class QAction;
 class QCheckBox;
+class QComboBox;
+class QDriveHistoryStore;
+class DriveCard;
 class QLabel;
+class QMenu;
+class QScrollArea;
+class QTimer;
+class QVBoxLayout;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
     explicit MainWindow(QWidget *parent = nullptr);
 
+protected:
+    void closeEvent(QCloseEvent *) override;
+
 private slots:
     void refresh();
-    void onDriveSelected();
-    void setBusy(bool busy);
+    void onIntervalChanged(int index);
+    void onSudoToggled(bool on);
+    void onTrayActivated(QSystemTrayIcon::ActivationReason reason);
+    void setCustomInterval();
 
 private:
-    void populateDrives(const QList<NvmeDrive> &drives, const QString &error);
-    void showSmartLog(const QString &hostPath, const SmartLog &log);
-    static QString humanBytes(qint64 bytes);
+    void buildUi();
+    void buildTray();
+    void setBusy(bool busy);
+    void showDrives(const QList<NvmeDrive> &drives, const QString &error);
+    void rebuildCards(const QList<NvmeDrive> &drives);
+    void updateTrayState();
+    void applyInterval();
+    void toggleMainWindow();
 
-    NvmeClient *m_client;
-    QListWidget *m_driveList;
-    QTextEdit *m_details;
-    QPushButton *m_refreshButton;
-    QCheckBox *m_sudoCheck;
-    QLabel *m_statusLabel;
+    NvmeClient *m_client = nullptr;
 
-    QList<NvmeDrive> m_drives;
+    // Dashboard
+    QScrollArea *m_scroll = nullptr;
+    QWidget *m_cardsHost = nullptr;
+    QVBoxLayout *m_cardsLayout = nullptr;
+    QLabel *m_messageLabel = nullptr;
+    QMap<QString, DriveCard *> m_cards;
+
+    // Per-drive temperature history for the sparkline
+    QMap<QString, QList<double>> m_tempHistory;
+
+    // Toolbar
+    QComboBox *m_intervalCombo = nullptr;
+    QCheckBox *m_sudoCheck = nullptr;
+    QAction *m_sudoTrayAction = nullptr;
+    QLabel *m_statusLabel = nullptr;
+
+    // Refresh timer & settings
+    QTimer *m_timer = nullptr;
+    int m_intervalIndex = 2; // default: 30 s
+
+    // Tray
+    QSystemTrayIcon *m_tray = nullptr;
+    QMenu *m_trayMenu = nullptr;
+    QList<NvmeDrive> m_lastDrives;
+    QString m_lastError;
+
     bool m_busy = false;
+    bool m_quitting = false;
 };

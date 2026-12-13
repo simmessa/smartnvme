@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SmartNVMe — UI Mockups</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --panel2: #1e222b; --border: #2a2f3a;
+    --text: #e8eaf0; --dim: #8b93a5; --accent: #4f8cff;
+    --ok: #2ecc71; --warn: #f39c12; --crit: #e74c3c;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg:#f2f4f8; --panel:#ffffff; --panel2:#eef1f6; --border:#d8dde8; --text:#1c2130; --dim:#67708a; }
+    .mock { color-scheme: light; }
+    .screen { background: var(--panel) !important; }
+    .screen * { color: var(--text); }
+    .screen .dim { color: var(--dim) !important; }
+    .screen .card, .screen .sidebar, .screen .hud { background: var(--panel2) !important; border-color: var(--border) !important; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+         font: 15px/1.5 -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif; padding: 24px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--dim); margin-bottom: 28px; }
+  h2 { font-size: 17px; margin: 40px 0 6px; }
+  .desc { color: var(--dim); max-width: 760px; margin-bottom: 14px; font-size: 14px; }
+  .tag { display:inline-block; font-size:11px; font-weight:700; letter-spacing:.4px;
+         padding:2px 8px; border-radius:20px; background:var(--panel2); border:1px solid var(--border);
+         color:var(--dim); vertical-align: middle; margin-left:8px;}
+  /* ---- window frame ---- */
+  .win { border-radius: 12px; overflow: hidden; border: 1px solid var(--border);
+         box-shadow: 0 12px 40px rgba(0,0,0,.35); max-width: 940px; }
+  .titlebar { display:flex; align-items:center; gap:8px; padding: 9px 14px;
+              background: var(--panel2); border-bottom: 1px solid var(--border); font-size: 13px; }
+  .dots { display:flex; gap:6px; } .dot { width:11px; height:11px; border-radius:50%; }
+  .screen { background: var(--bg); padding: 16px; }
+  .dim { color: var(--dim); }
+  .card { background: var(--panel); border:1px solid var(--border); border-radius: 10px; padding: 14px; }
+  .pill { font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 20px; color:#fff; }
+  .pill.ok{background:var(--ok)} .pill.warn{background:var(--warn)} .pill.crit{background:var(--crit)}
+  .muted-btn { font-size:12px; padding:5px 12px; border-radius:8px; border:1px solid var(--border);
+               background:var(--panel2); color:var(--text); }
+  .accent-btn { font-size:12px; padding:5px 14px; border-radius:8px; border:none;
+                background:var(--accent); color:#fff; font-weight:600; }
+  /* gauge ring */
+  .ring { position:relative; width:92px; height:92px; }
+  .ring svg { transform: rotate(-90deg); }
+  .ring .val { position:absolute; inset:0; display:flex; flex-direction:column;
+               align-items:center; justify-content:center; font-weight:700; font-size:18px; }
+  .ring .val small { font-size:10px; color:var(--dim); font-weight:500; }
+  /* bars */
+  .bar { height: 7px; border-radius: 4px; background: var(--panel2); overflow:hidden; }
+  .bar > i { display:block; height:100%; border-radius:4px; }
+  table.kv { width:100%; border-collapse:collapse; font-size:13px; }
+  table.kv td { padding: 5px 4px; border-bottom: 1px solid var(--border); }
+  table.kv td:first-child { color: var(--dim); width: 46%; }
+  /* sparkline */
+  .spark { display:flex; align-items:flex-end; gap:2px; height: 34px; }
+  .spark i { flex:1; background: var(--accent); opacity:.7; border-radius:2px 2px 0 0; min-width:3px;}
+  /* ---- tray mock ---- */
+  .panel-mock { max-width: 940px; display:flex; align-items:center; gap:18px; flex-wrap:wrap; }
+  .taskbar { background: #10131a; border:1px solid var(--border); border-radius: 10px;
+             display:inline-flex; align-items:center; gap:4px; padding: 6px 10px; }
+  .taskbar .tray-ico { width: 30px; height:30px; border-radius:7px; display:flex; align-items:center;
+                       justify-content:center; font-size:15px; }
+  .taskbar .tray-ico:hover { background: var(--panel2); }
+  .contextmenu { width: 260px; background: var(--panel); border:1px solid var(--border);
+                 border-radius: 10px; padding: 6px; font-size: 13px; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+  .contextmenu .item { padding: 7px 10px; border-radius: 6px; display:flex; justify-content:space-between; gap:8px;}
+  .contextmenu .item:hover { background: var(--panel2); }
+  .contextmenu .sep { height:1px; background: var(--border); margin: 5px 4px; }
+  .contextmenu .hdr { padding: 7px 10px 3px; font-size:11px; color: var(--dim); text-transform: uppercase; letter-spacing:.5px;}
+  .contextmenu .checked::after { content:"✓"; color: var(--accent); font-weight:700; }
+  /* tooltip */
+  .tooltip { background: var(--panel); border:1px solid var(--border); border-radius:8px;
+             padding: 10px 12px; font-size: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+  .tooltip b { font-size: 13px; }
+  .grid2 { display:grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 720px){ .grid2 { grid-template-columns: 1fr; } }
+  .note { font-size:13px; color:var(--dim); border-left:3px solid var(--accent); padding: 6px 12px;
+          background: var(--panel); border-radius: 0 8px 8px 0; max-width: 760px; margin-top:10px;}
+</style>
+</head>
+<body>
+
+<h1>SmartNVMe — UI redesign mockups</h1>
+<p class="sub">Three directions for the graphics overhaul. All include: auto-refresh with configurable interval,
+KDE status-bar (system tray) minimization with health-colored icon, modern dark/light theme.
+Pick one (or mix elements) and I'll implement it in Qt.</p>
+
+<!-- ============ OPTION A ============ -->
+<h2>Option A — Dashboard cards <span class="tag">recommended</span></h2>
+<p class="desc">One card per drive with a health ring (life used), temperature, spare, and written data as
+progress bars, plus a 24h temp sparkline. Best at-a-glance overview for multiple drives; scales down
+nicely to a compact tray popover. Cards turn amber/red on Caution/Critical.</p>
+
+<div class="win">
+  <div class="titlebar">
+    <div class="dots"><span class="dot" style="background:#e74c3c"></span><span class="dot" style="background:#f39c12"></span><span class="dot" style="background:#2ecc71"></span></div>
+    <span class="dim">SmartNVMe</span>
+    <span style="flex:1"></span>
+    <span class="dim" style="font-size:12px">Refresh every: <b style="color:var(--text)">30 s ▾</b> &nbsp;·&nbsp; last: 12:03:41</span>
+    <span class="muted-btn">⚙</span><span class="accent-btn">Refresh</span>
+  </div>
+  <div class="screen">
+    <div class="grid2">
+      <!-- Drive card OK -->
+      <div class="card">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+          <span style="font-size:20px">🗲</span>
+          <div style="flex:1">
+            <b>/dev/nvme0</b> <span class="dim">· Samsung 990 PRO 2TB</span>
+            <div class="dim" style="font-size:11px">SN 6051…K2 · FW 4B2Q · 1.8 TiB</div>
+          </div>
+          <span class="pill ok">OK</span>
+        </div>
+        <div style="display:flex;gap:18px;align-items:center">
+          <div class="ring">
+            <svg width="92" height="92"><circle cx="46" cy="46" r="40" stroke="var(--panel2)" stroke-width="8" fill="none"/>
+            <circle cx="46" cy="46" r="40" stroke="var(--ok)" stroke-width="8" fill="none" stroke-linecap="round" stroke-dasharray="251" stroke-dashoffset="12"/></svg>
+            <div class="val">95%<small>spare</small></div>
+          </div>
+          <div style="flex:1;min-width:0">
+            <table class="kv">
+              <tr><td>Temperature</td><td><b>41 °C</b> <span class="dim">· 24 h peak 58 °C</span></td></tr>
+              <tr><td>Life used</td><td><b>2 %</b></td></tr>
+              <tr><td>Written</td><td><div class="bar" style="width:130px;display:inline-block;vertical-align:middle"><i style="width:31%;background:var(--accent)"></i></div> <span class="dim">62 TB</span></td></tr>
+              <tr><td>Power on</td><td>4 213 h · 0 media errors</td></tr>
+            </table>
+            <div class="spark" title="temp 24h" style="margin-top:8px">
+              <i style="height:40%"></i><i style="height:45%"></i><i style="height:50%"></i><i style="height:42%"></i><i style="height:60%"></i><i style="height:75%"></i><i style="height:90%"></i><i style="height:70%"></i><i style="height:55%"></i><i style="height:48%"></i><i style="height:44%"></i><i style="height:52%"></i>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- Drive card CAUTION -->
+      <div class="card" style="border-color:var(--warn)">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+          <span style="font-size:20px">🗲</span>
+          <div style="flex:1">
+            <b>/dev/nvme1</b> <span class="dim">· WD Blue SN570 1TB</span>
+            <div class="dim" style="font-size:11px">SN 2243…8T · FW 6143 · 931 GiB</div>
+          </div>
+          <span class="pill warn">Caution</span>
+        </div>
+        <div style="display:flex;gap:18px;align-items:center">
+          <div class="ring">
+            <svg width="92" height="92"><circle cx="46" cy="46" r="40" stroke="var(--panel2)" stroke-width="8" fill="none"/>
+            <circle cx="46" cy="46" r="40" stroke="var(--warn)" stroke-width="8" fill="none" stroke-linecap="round" stroke-dasharray="251" stroke-dashoffset="88"/></svg>
+            <div class="val">65%<small>spare</small></div>
+          </div>
+          <div style="flex:1;min-width:0">
+            <table class="kv">
+              <tr><td>Temperature</td><td><b style="color:var(--warn)">74 °C</b> <span class="dim">· throttling!</span></td></tr>
+              <tr><td>Life used</td><td><b style="color:var(--warn)">88 %</b></td></tr>
+              <tr><td>Written</td><td><div class="bar" style="width:130px;display:inline-block;vertical-align:middle"><i style="width:88%;background:var(--warn)"></i></div> <span class="dim">412 TB</span></td></tr>
+              <tr><td>Power on</td><td>28 904 h · <span style="color:var(--warn)">17 media errors</span></td></tr>
+            </table>
+            <div class="dim" style="font-size:12px;margin-top:8px">⚠ Above warning temperature for 42 min today</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="note">Tray behavior: closing the window hides it to the KDE status bar; the tray icon shows a small
+health-colored dot (green/amber/red = worst drive). Hover = drive summary tooltip, click = toggle window.</div>
+
+<!-- ============ OPTION B ============ -->
+<h2>Option B — Master / detail sidebar</h2>
+<p class="desc">Left rail lists drives with status dots; big detail panel on the right with a gauge, stat tiles
+and a tabbed view (Health · Identify · Error log · Raw JSON). Best if you mostly inspect one drive at a time
+and want deep data close to hand.</p>
+
+<div class="win">
+  <div class="titlebar">
+    <div class="dots"><span class="dot" style="background:#e74c3c"></span><span class="dot" style="background:#f39c12"></span><span class="dot" style="background:#2ecc71"></span></div>
+    <span class="dim">SmartNVMe</span><span style="flex:1"></span>
+    <span class="dim" style="font-size:12px">⟳ auto 10 s</span><span class="muted-btn">⚙</span>
+  </div>
+  <div class="screen" style="display:flex;gap:14px;padding:0">
+    <div class="sidebar" style="width:210px;background:var(--panel);border-right:1px solid var(--border);padding:12px;min-height:330px">
+      <div class="dim" style="font-size:11px;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px">Drives</div>
+      <div style="background:var(--panel2);border-radius:8px;padding:8px 10px;margin-bottom:6px;border-left:3px solid var(--ok)">
+        <b style="font-size:13px">nvme0</b> <span class="pill ok" style="float:right;font-size:10px">OK</span>
+        <div class="dim" style="font-size:11px">Samsung 990 PRO</div>
+      </div>
+      <div style="border-radius:8px;padding:8px 10px;border-left:3px solid transparent">
+        <b style="font-size:13px">nvme1</b>
+        <div class="dim" style="font-size:11px">WD Blue SN570</div>
+      </div>
+    </div>
+    <div style="flex:1;padding:16px;min-width:0">
+      <div style="display:flex;align-items:center;gap:10px">
+        <h3 style="margin:0">Samsung 990 PRO 2 TB</h3><span class="pill ok">OK</span>
+        <span style="flex:1"></span><span class="dim" style="font-size:12px">/dev/nvme0</span>
+      </div>
+      <div style="display:flex;gap:14px;margin:14px 0;flex-wrap:wrap">
+        <div class="card" style="flex:1;min-width:120px;text-align:center"><div class="dim" style="font-size:11px">TEMP</div><div style="font-size:26px;font-weight:700">41°C</div></div>
+        <div class="card" style="flex:1;min-width:120px;text-align:center"><div class="dim" style="font-size:11px">LIFE USED</div><div style="font-size:26px;font-weight:700;color:var(--ok)">2%</div></div>
+        <div class="card" style="flex:1;min-width:120px;text-align:center"><div class="dim" style="font-size:11px">SPARE</div><div style="font-size:26px;font-weight:700">95%</div></div>
+        <div class="card" style="flex:1;min-width:120px;text-align:center"><div class="dim" style="font-size:11px">WRITTEN</div><div style="font-size:26px;font-weight:700">62TB</div></div>
+      </div>
+      <div style="font-size:13px;border-bottom:1px solid var(--border);padding-bottom:6px">
+        <b style="border-bottom:2px solid var(--accent);padding-bottom:6px">Health</b>&nbsp;&nbsp;
+        <span class="dim">Identify</span>&nbsp;&nbsp;<span class="dim">Error log</span>&nbsp;&nbsp;<span class="dim">Raw JSON</span>
+      </div>
+      <table class="kv" style="margin-top:10px">
+        <tr><td>Critical warning</td><td style="color:var(--ok)">none</td></tr>
+        <tr><td>Media &amp; integrity errors</td><td>0</td></tr>
+        <tr><td>Unsafe shutdowns</td><td>3</td></tr>
+        <tr><td>Power cycles</td><td>412</td></tr>
+      </table>
+    </div>
+  </div>
+</div>
+<div class="note">Tray behavior: same as A. The detail panel can also be shown as a popup anchored to the tray
+icon (a "mini window" mode) when the main window is hidden.</div>
+
+<!-- ============ OPTION C ============ -->
+<h2>Option C — Compact HUD (tray-first)</h2>
+<p class="desc">A small always-on widget: one row per drive with a status strip, designed to live next to the
+tray icon and expand on click. The full window is optional. Most "modern utility" feel, least screen space —
+but fewer details visible at once.</p>
+
+<div class="win" style="max-width:420px">
+  <div class="titlebar"><span class="dim">SmartNVMe — compact</span></div>
+  <div class="screen" style="padding:10px">
+    <div class="hud" style="background:var(--panel);border:1px solid var(--border);border-radius:10px;overflow:hidden">
+      <div style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--border)">
+        <span style="width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok)"></span>
+        <b style="font-size:13px;flex:1">nvme0 · 990 PRO</b>
+        <span class="dim" style="font-size:12px">41°C</span><span class="dim" style="font-size:12px">95% spare</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;padding:10px 12px">
+        <span style="width:8px;height:8px;border-radius:50%;background:var(--warn);box-shadow:0 0 8px var(--warn)"></span>
+        <b style="font-size:13px;flex:1">nvme1 · SN570</b>
+        <span style="color:var(--warn);font-size:12px">74°C</span><span class="dim" style="font-size:12px">65% spare</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;padding:7px 12px;border-top:1px solid var(--border);font-size:11px" class="dim">
+        <span>next refresh in 12 s</span><span>⟳ 30 s · ⚙</span>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="note">In KDE this can be a real Plasma applet or a frameless always-on-top Qt widget pinned beside
+the tray; tray icon still shows worst-drive color.</div>
+
+<!-- ============ SHARED: TRAY + SETTINGS ============ -->
+<h2>Shared across all options — tray icon, tooltip &amp; refresh settings</h2>
+<p class="desc">KDE status-bar integration: QSystemTrayIcon with a health-colored indicator, a summary tooltip,
+and a context menu including the configurable auto-refresh interval.</p>
+
+<div class="panel-mock">
+  <!-- tray -->
+  <div>
+    <div class="taskbar">
+      <span class="dim" style="font-size:12px;margin-right:6px">KDE tray:</span>
+      <span class="tray-ico">🗲</span>
+      <span class="tray-ico" style="position:relative">🗲<span style="position:absolute;top:3px;right:2px;width:8px;height:8px;border-radius:50%;background:var(--warn);border:1px solid #10131a"></span></span>
+      <span class="tray-ico">🔊</span><span class="tray-ico">📶</span>
+    </div>
+    <div class="dim" style="font-size:12px;margin-top:6px;max-width:300px">Icon = stylized NVMe glyph + status dot (green / amber / red = worst drive health)</div>
+  </div>
+  <!-- tooltip -->
+  <div class="tooltip">
+    <b>SmartNVMe</b> <span class="dim">— 2 drives</span><br>
+    <span style="color:var(--ok)">●</span> nvme0 990 PRO — OK · 41 °C<br>
+    <span style="color:var(--warn)">●</span> nvme1 SN570 — Caution · 74 °C, 17 media errors<br>
+    <span class="dim" style="font-size:11px">Updated 12:03:41 · next in 12 s</span>
+  </div>
+  <!-- context menu -->
+  <div class="contextmenu">
+    <div class="item"><span>🗲 &nbsp;Show SmartNVMe</span><span class="dim">Ctrl+⇧+N</span></div>
+    <div class="sep"></div>
+    <div class="hdr">Refresh interval</div>
+    <div class="item"><span>Off (manual only)</span></div>
+    <div class="item"><span>Every 10 seconds</span></div>
+    <div class="item checked"><span>Every 30 seconds</span></div>
+    <div class="item"><span>Every minute</span></div>
+    <div class="item"><span>Every 5 minutes</span></div>
+    <div class="item"><span>Custom…</span></div>
+    <div class="sep"></div>
+    <div class="item"><span>⟳ &nbsp;Refresh now</span></div>
+    <div class="item"><span>🔒 Run nvme via sudo</span></div>
+    <div class="item"><span>⚙ Settings…</span></div>
+    <div class="sep"></div>
+    <div class="item"><span>Quit</span></div>
+  </div>
+</div>
+
+<div class="note" style="margin-top:26px">
+<b>Common to all options (implementation notes):</b><br>
+• Auto-refresh = QTimer, interval configurable (off / 10 s / 30 s / 1 min / 5 min / custom), setting persisted via QSettings.<br>
+• Tray = QSystemTrayIcon (native KDE notification area), minimize-to-tray on close, icon recolored by worst drive health.<br>
+• Theming: Qt stylesheet, dark by default, follows KDE palette where possible.<br>
+• All data still comes from <code>nvme list</code> + <code>nvme smart-log</code> via the existing async wrapper.
+</div>
+
+<p class="sub" style="margin-top:26px">State: mockups only — no UI code changed yet. Tell me which option (A, B, C or a mix, e.g. “A layout + C's compact tray popup”) and I'll implement it.</p>
+
+</body>
+</html>

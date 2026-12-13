@@ -1,78 +1,297 @@
 #include "mainwindow.h"
 
+#include <QApplication>
+#include "drivecard.h"
+
 #include <QCheckBox>
-#include <QJsonDocument>
+#include <QCloseEvent>
+#include <QComboBox>
 #include <QHBoxLayout>
+#include <QInputDialog>
 #include <QLabel>
-#include <QListWidget>
+#include <QMenu>
 #include <QMessageBox>
-#include <QTextEdit>
-#include <QPushButton>
-#include <QSplitter>
+#include <QScrollArea>
+#include <QSettings>
 #include <QStatusBar>
+#include <QSystemTrayIcon>
+#include <QPainter>
+#include <QTime>
 #include <QTimer>
+#include <QToolButton>
 #include <QVBoxLayout>
 #include <QWidget>
+
+namespace {
+
+const int kIntervalSeconds[] = {0, 10, 30, 60, 300}; // index 5 = custom
+const char *kIntervalLabels[] = {
+    QT_TR_NOOP("Off (manual only)"),
+    "Every 10 seconds",
+    "Every 30 seconds",
+    "Every minute",
+    "Every 5 minutes",
+    "Custom…",
+};
+
+constexpr int kHistorySamples = 90;
+
+QIcon makeTrayIcon(const QColor &dot)
+{
+    // Stylized M.2 drive glyph with a health-colored status dot.
+    QPixmap pm(22, 22);
+    pm.fill(Qt::transparent);
+    QPainter p(&pm);
+    p.setRenderHint(QPainter::Antialiasing);
+    // Board
+    p.setPen(QPen(QColor("#8b93a5"), 1.4));
+    p.setBrush(QColor("#1e222b"));
+    p.drawRoundedRect(QRectF(2.5, 6.5, 15, 9), 2, 2);
+    // Connector pins
+    p.setPen(QPen(QColor("#8b93a5"), 1.2));
+    for (int i = 0; i < 3; ++i)
+        p.drawLine(QPointF(5.5 + i * 3.5, 15.5), QPointF(5.5 + i * 3.5, 18.5));
+    // Status dot
+    p.setPen(Qt::NoPen);
+    p.setBrush(dot);
+    p.drawEllipse(QRectF(13, 1.5, 7.5, 7.5));
+    p.setPen(QPen(QColor("#0f1115"), 1));
+    p.setBrush(Qt::NoBrush);
+    p.drawEllipse(QRectF(13, 1.5, 7.5, 7.5));
+    return QIcon(pm);
+}
+
+} // namespace
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
 {
-    setWindowTitle(tr("SmartNVMe — NVMe Health Viewer"));
-    resize(980, 620);
+    setWindowTitle(tr("SmartNVMe"));
+    resize(760, 640);
+
+    QApplication::setQuitOnLastWindowClosed(false); // tray keeps the app alive
 
     m_client = new NvmeClient(false, this);
+    m_timer = new QTimer(this);
+    connect(m_timer, &QTimer::timeout, this, &MainWindow::refresh);
+    buildUi();
+    buildTray();
 
+    // Restore persisted settings.
+    QSettings settings;
+    m_intervalIndex = settings.value("intervalIndex", 2).toInt();
+    if (m_intervalIndex < 0 || m_intervalIndex > 5)
+        m_intervalIndex = 2;
+    bool sudo = settings.value("useSudo", false).toBool();
+    m_sudoCheck->setChecked(sudo);
+    m_client->setUseSudo(sudo);
+    m_intervalCombo->setCurrentIndex(m_intervalIndex);
+    applyInterval();
+
+    QTimer::singleShot(100, this, &MainWindow::refresh);
+}
+
+void MainWindow::buildUi()
+{
     auto *central = new QWidget(this);
+    central->setObjectName("central");
     auto *root = new QVBoxLayout(central);
+    root->setContentsMargins(14, 12, 14, 12);
+    root->setSpacing(10);
 
-    // Top toolbar row
+    // Toolbar
     auto *toolbar = new QHBoxLayout;
-    m_refreshButton = new QPushButton(tr("Refresh"), central);
-    m_sudoCheck = new QCheckBox(tr("Run nvme via sudo (needed for SMART access)"), central);
-    auto *hint = new QLabel(tr("Backed by nvme-cli (nvme list / nvme smart-log)"), central);
-    hint->setStyleSheet("color: gray;");
-    toolbar->addWidget(m_refreshButton);
+    auto *intervalLabel = new QLabel(tr("Refresh:"), central);
+    m_intervalCombo = new QComboBox(central);
+    for (const char *label : kIntervalLabels)
+        m_intervalCombo->addItem(tr(label));
+    auto *refreshBtn = new QToolButton(central);
+    refreshBtn->setText(tr("⟳ Refresh now"));
+    auto *spacer = new QLabel(central);
+    spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    m_sudoCheck = new QCheckBox(tr("sudo"), central);
+    m_sudoCheck->setToolTip(tr("Run nvme via sudo (SMART access needs root)"));
+
+    toolbar->addWidget(intervalLabel);
+    toolbar->addWidget(m_intervalCombo);
+    toolbar->addWidget(refreshBtn);
+    toolbar->addWidget(spacer);
     toolbar->addWidget(m_sudoCheck);
-    toolbar->addStretch();
-    toolbar->addWidget(hint);
     root->addLayout(toolbar);
 
-    auto *splitter = new QSplitter(Qt::Horizontal, central);
+    // Scrollable card dashboard
+    m_scroll = new QScrollArea(central);
+    m_scroll->setWidgetResizable(true);
+    m_scroll->setFrameShape(QFrame::NoFrame);
+    m_cardsHost = new QWidget;
+    m_cardsHost->setObjectName("cardsHost");
+    m_cardsLayout = new QVBoxLayout(m_cardsHost);
+    m_cardsLayout->setContentsMargins(0, 0, 4, 0);
+    m_cardsLayout->setSpacing(12);
+    m_cardsLayout->addStretch(); // keeps cards top-aligned
+    m_scroll->setWidget(m_cardsHost);
+    root->addWidget(m_scroll, 1);
 
-    m_driveList = new QListWidget(splitter);
-    m_driveList->setMinimumWidth(260);
-
-    m_details = new QTextEdit(splitter);
-    m_details->setReadOnly(true);
-    m_details->setFrameStyle(QFrame::NoFrame);
-    m_details->setPlaceholderText(tr("Select a drive to view its SMART health log."));
-
-    splitter->addWidget(m_driveList);
-    splitter->addWidget(m_details);
-    splitter->setSizes({300, 680});
-    root->addWidget(splitter, 1);
+    // Message overlay (errors / empty state)
+    m_messageLabel = new QLabel(tr("Scanning for NVMe drives…"), central);
+    m_messageLabel->setAlignment(Qt::AlignHCenter | Qt::AlignVCenter);
+    m_messageLabel->setWordWrap(true);
+    m_messageLabel->setStyleSheet("color:gray; font-size:14px;");
+    root->addWidget(m_messageLabel);
 
     setCentralWidget(central);
+
     m_statusLabel = new QLabel(tr("Ready"), this);
     statusBar()->addWidget(m_statusLabel);
 
-    connect(m_refreshButton, &QPushButton::clicked, this, &MainWindow::refresh);
-    connect(m_driveList, &QListWidget::itemSelectionChanged, this, &MainWindow::onDriveSelected);
-    connect(m_sudoCheck, &QCheckBox::toggled, this, [this](bool on) {
-        m_client->setUseSudo(on);
-        refresh();
+    connect(refreshBtn, &QToolButton::clicked, this, &MainWindow::refresh);
+    connect(m_intervalCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, &MainWindow::onIntervalChanged);
+    connect(m_sudoCheck, &QCheckBox::toggled, this, &MainWindow::onSudoToggled);
+}
+
+void MainWindow::buildTray()
+{
+    if (!QSystemTrayIcon::isSystemTrayAvailable())
+        return;
+
+    m_tray = new QSystemTrayIcon(makeTrayIcon(QColor("#8b93a5")), this);
+    m_tray->setToolTip(tr("SmartNVMe — scanning…"));
+
+    m_trayMenu = new QMenu(this);
+    auto *showAction = m_trayMenu->addAction(tr("Show SmartNVMe"));
+    connect(showAction, &QAction::triggered, this, &MainWindow::toggleMainWindow);
+    m_trayMenu->addSeparator();
+
+    auto *intervalMenu = m_trayMenu->addMenu(tr("Refresh interval"));
+    for (int i = 0; i < 6; ++i) {
+        auto *act = intervalMenu->addAction(tr(kIntervalLabels[i]));
+        act->setData(i);
+        connect(act, &QAction::triggered, this, [this, i]() {
+            if (i == 5)
+                setCustomInterval();
+            else {
+                m_intervalCombo->setCurrentIndex(i);
+                onIntervalChanged(i);
+            }
+        });
+    }
+    m_trayMenu->addSeparator();
+    auto *refreshAction = m_trayMenu->addAction(tr("⟳ Refresh now"));
+    connect(refreshAction, &QAction::triggered, this, &MainWindow::refresh);
+    auto *sudoAction = m_trayMenu->addAction(tr("Run nvme via sudo"));
+    sudoAction->setCheckable(true);
+    connect(sudoAction, &QAction::toggled, this, [this](bool on) {
+        if (m_sudoCheck->isChecked() != on)
+            m_sudoCheck->setChecked(on);
+    });
+    m_trayMenu->addSeparator();
+    auto *quitAction = m_trayMenu->addAction(tr("Quit"));
+    connect(quitAction, &QAction::triggered, this, [this]() {
+        m_quitting = true;
+        qApp->quit();
     });
 
-    // Initial scan shortly after startup.
-    QTimer::singleShot(100, this, &MainWindow::refresh);
+    m_tray->setContextMenu(m_trayMenu);
+    connect(m_tray, &QSystemTrayIcon::activated, this, &MainWindow::onTrayActivated);
+    m_tray->show();
+
+    // Keep tray sudo action in sync with toolbar checkbox.
+    m_sudoTrayAction = sudoAction;
+}
+
+void MainWindow::onTrayActivated(QSystemTrayIcon::ActivationReason reason)
+{
+    if (reason == QSystemTrayIcon::Trigger || reason == QSystemTrayIcon::DoubleClick)
+        toggleMainWindow();
+}
+
+void MainWindow::toggleMainWindow()
+{
+    if (isVisible() && !isMinimized()) {
+        hide();
+    } else {
+        showNormal();
+        raise();
+        activateWindow();
+    }
+}
+
+void MainWindow::closeEvent(QCloseEvent *event)
+{
+    // Minimize to tray instead of quitting when a tray is available.
+    if (m_tray && !m_quitting) {
+        hide();
+        event->ignore();
+        return;
+    }
+    event->accept();
+    if (m_tray)
+        m_tray->hide();
+}
+
+void MainWindow::onIntervalChanged(int index)
+{
+    if (index == 5) {
+        // Restore previous index while asking for a custom value.
+        m_intervalCombo->setCurrentIndex(m_intervalIndex < 5 ? m_intervalIndex : 2);
+        setCustomInterval();
+        return;
+    }
+    m_intervalIndex = index;
+    QSettings().setValue("intervalIndex", index);
+    applyInterval();
+}
+
+void MainWindow::setCustomInterval()
+{
+    bool ok = false;
+    const int secs = QInputDialog::getInt(this, tr("Custom refresh interval"),
+                                           tr("Interval (seconds):"), 120, 5, 86400, 5, &ok);
+    if (!ok)
+        return;
+    // Custom intervals live in settings; combo shows "Custom…".
+    m_intervalIndex = 5;
+    m_intervalCombo->setCurrentIndex(5);
+    QSettings s;
+    s.setValue("intervalIndex", 5);
+    s.setValue("customIntervalSeconds", secs);
+    m_timer->start(secs * 1000);
+    m_statusLabel->setText(tr("Auto-refresh every %1 s").arg(secs));
+}
+
+void MainWindow::applyInterval()
+{
+    if (m_intervalIndex == 5) {
+        const int secs = QSettings().value("customIntervalSeconds", 120).toInt();
+        if (secs >= 5)
+            m_timer->start(secs * 1000);
+        m_statusLabel->setText(tr("Auto-refresh every %1 s (custom)").arg(secs));
+        return;
+    }
+    const int secs = kIntervalSeconds[m_intervalIndex];
+    if (secs <= 0) {
+        m_timer->stop();
+        m_statusLabel->setText(tr("Auto-refresh off"));
+    } else {
+        m_timer->start(secs * 1000);
+        m_statusLabel->setText(tr("Auto-refresh every %1 s").arg(secs));
+    }
+}
+
+void MainWindow::onSudoToggled(bool on)
+{
+    m_client->setUseSudo(on);
+    QSettings().setValue("useSudo", on);
+    if (m_sudoTrayAction && m_sudoTrayAction->isChecked() != on)
+        m_sudoTrayAction->setChecked(on);
+    refresh();
 }
 
 void MainWindow::setBusy(bool busy)
 {
     m_busy = busy;
-    m_refreshButton->setEnabled(!busy);
-    m_sudoCheck->setEnabled(!busy);
-    m_statusLabel->setText(busy ? tr("Running nvme…") : tr("Ready"));
+    m_statusLabel->setText(busy ? tr("Running nvme…") : m_statusLabel->text());
 }
 
 void MainWindow::refresh()
@@ -80,139 +299,112 @@ void MainWindow::refresh()
     if (m_busy)
         return;
     setBusy(true);
-    m_details->clear();
     m_client->listDrives([this](QList<NvmeDrive> drives, QString error) {
-        setBusy(false);
-        populateDrives(drives, error);
+        m_lastDrives = drives;
+        m_lastError = error;
+        showDrives(drives, error);
+        if (!error.isEmpty() || drives.isEmpty()) {
+            setBusy(false);
+            return;
+        }
+        // Fetch SMART logs for all drives, then finalize.
+        auto pending = std::make_shared<int>(drives.size());
+        for (const NvmeDrive &d : drives) {
+            m_client->smartLog(d.hostPath, [this, path = d.hostPath, pending](SmartLog log) {
+                if (auto *card = m_cards.value(path)) {
+                    card->applySmart(log);
+                    const double t = log.temperatureCelsius();
+                    if (t > 0) {
+                        auto &hist = m_tempHistory[path];
+                        hist.append(t);
+                        while (hist.size() > kHistorySamples)
+                            hist.removeFirst();
+                        card->setTemperatureHistory(hist);
+                    }
+                }
+                if (--(*pending) == 0) {
+                    setBusy(false);
+                    updateTrayState();
+                }
+            });
+        }
     });
 }
 
-void MainWindow::populateDrives(const QList<NvmeDrive> &drives, const QString &error)
+void MainWindow::showDrives(const QList<NvmeDrive> &drives, const QString &error)
 {
-    m_driveList->clear();
-    m_drives = drives;
-
     if (!error.isEmpty()) {
-        m_details->setHtml(QStringLiteral("<p style='color:#c0392b'>%1</p>"
-                                           "<p style='color:gray'>Tip: SMART access usually "
-                                           "requires root — tick the “Run nvme via sudo” box.</p>")
-                               .arg(error.toHtmlEscaped()));
+        m_messageLabel->setText(tr("nvme list failed: %1\n\n"
+                                   "Tip: SMART access usually requires root — "
+                                   "tick the “sudo” box.").arg(error));
+        m_messageLabel->setStyleSheet("color:#e74c3c; font-size:13px;");
+        m_messageLabel->show();
+        m_scroll->hide();
         return;
     }
     if (drives.isEmpty()) {
-        m_details->setHtml("<p style='color:gray'>No NVMe drives detected.</p>");
+        m_messageLabel->setText(tr("No NVMe drives detected."));
+        m_messageLabel->setStyleSheet("color:gray; font-size:14px;");
+        m_messageLabel->show();
+        m_scroll->hide();
         return;
     }
+    m_messageLabel->hide();
+    m_scroll->show();
+    rebuildCards(drives);
+}
 
+void MainWindow::rebuildCards(const QList<NvmeDrive> &drives)
+{
+    // Remove cards that are no longer present.
+    QList<QString> present;
+    for (const NvmeDrive &d : drives)
+        present << d.hostPath;
+    for (auto it = m_cards.begin(); it != m_cards.end();) {
+        if (!present.contains(it.key())) {
+            const QString path = it.key();
+            it.value()->deleteLater();
+            it = m_cards.erase(it);
+            m_tempHistory.remove(path);
+        } else {
+            ++it;
+        }
+    }
+
+    // Add new cards (inserted before the trailing stretch).
     for (const NvmeDrive &d : drives) {
-        QString label = d.hostPath;
-        if (!d.model.isEmpty())
-            label += QStringLiteral("  —  %1").arg(d.model);
-        auto *item = new QListWidgetItem(label, m_driveList);
-        item->setData(Qt::UserRole, d.hostPath);
-        if (d.capacityBytes > 0)
-            item->setToolTip(QStringLiteral("%1\nSN: %2\nFW: %3")
-                                 .arg(humanBytes(d.capacityBytes), d.serial, d.firmware));
+        if (m_cards.contains(d.hostPath))
+            continue;
+        auto *card = new DriveCard(d, m_cardsHost);
+        m_cards.insert(d.hostPath, card);
+        m_cardsLayout->insertWidget(m_cardsLayout->count() - 1, card);
     }
-    m_driveList->setCurrentRow(0); // triggers onDriveSelected
 }
 
-void MainWindow::onDriveSelected()
+void MainWindow::updateTrayState()
 {
-    auto *item = m_driveList->currentItem();
-    if (!item || m_busy)
+    if (!m_tray)
         return;
-    const QString hostPath = item->data(Qt::UserRole).toString();
-    m_details->setHtml(QStringLiteral("<p style='color:gray'>Loading SMART data for %1 …</p>")
-                           .arg(hostPath.toHtmlEscaped()));
-    m_client->smartLog(hostPath, [this, hostPath](SmartLog log) {
-        showSmartLog(hostPath, log);
-    });
-}
 
-static QString verdictColor(const QString &verdict)
-{
-    if (verdict == "OK")
-        return "#27ae60";
-    if (verdict == "Caution")
-        return "#e67e22";
-    return "#c0392b";
-}
-
-void MainWindow::showSmartLog(const QString &hostPath, const SmartLog &log)
-{
-    QString html = QStringLiteral("<h2>%1</h2>").arg(hostPath.toHtmlEscaped());
-
-    if (!log.ok) {
-        html += QStringLiteral("<p style='color:#c0392b'>%1</p>")
-                    .arg(log.error.toHtmlEscaped());
-        m_details->setHtml(html);
-        return;
+    QString worst = QStringLiteral("OK");
+    QStringList lines;
+    lines << QStringLiteral("<b>SmartNVMe</b> — %1 drive(s)").arg(m_lastDrives.size());
+    for (const NvmeDrive &d : m_lastDrives) {
+        const QString verdict = m_cards.contains(d.hostPath)
+                                    ? m_cards.value(d.hostPath)->lastVerdict()
+                                    : QStringLiteral("Unknown");
+        if (verdict == "Critical")
+            worst = "Critical";
+        else if (verdict == "Caution" && worst != "Critical")
+            worst = "Caution";
+        const QColor dot = healthColor(verdict);
+        lines << QStringLiteral("<span style='color:%1'>●</span> %2 — %3")
+                     .arg(dot.name(), d.model.isEmpty() ? d.hostPath : d.model,
+                          verdict.toHtmlEscaped());
     }
+    lines << QStringLiteral("<span style='font-size:10px'>Updated %1</span>")
+                 .arg(QTime::currentTime().toString("HH:mm:ss"));
 
-    const QString verdict = log.healthVerdict();
-    html += QStringLiteral("<p><span style='background:%1;color:white;padding:4px 12px;"
-                           "border-radius:4px;font-weight:bold'>Health: %2</span>"
-                           "&nbsp; %3</p>")
-                .arg(verdictColor(verdict), verdict.toHtmlEscaped(),
-                     log.healthDetail().toHtmlEscaped());
-
-    const double temp = log.temperatureCelsius();
-    auto row = [&html](const QString &key, const QString &value, const QString &color = "black") {
-        html += QStringLiteral("<tr><td style='padding:2px 16px 2px 0;color:gray'>%1</td>"
-                               "<td style='color:%2'><b>%3</b></td></tr>")
-                    .arg(key.toHtmlEscaped(), color, value.toHtmlEscaped());
-    };
-
-    const QString tempStr = temp >= 0 ? QStringLiteral("%1 °C").arg(temp, 0, 'f', 1)
-                                      : QStringLiteral("n/a");
-    const QString tempColor = temp >= 70 ? "#c0392b" : (temp >= 60 ? "#e67e22" : "black");
-
-    html += "<table>";
-    row(tr("Critical warning"), log.criticalWarning() ? QStringLiteral("YES (0x%1)")
-                                                          .arg(log.criticalWarning(), 0, 16)
-                                                      : "none",
-        log.criticalWarning() ? "#c0392b" : "#27ae60");
-    row(tr("Temperature"), tempStr, tempColor);
-    row(tr("Life used"), QStringLiteral("%1 %").arg(log.percentageUsed()),
-        log.percentageUsed() >= 100 ? "#c0392b" : "black");
-    row(tr("Available spare"),
-        QStringLiteral("%1 % (threshold %2 %)").arg(log.availableSpare())
-            .arg(log.availableSpareThreshold()),
-        log.availableSpare() > 0 && log.availableSpare() < log.availableSpareThreshold()
-            ? "#c0392b" : "black");
-    row(tr("Data read"), QStringLiteral("%1 TB")
-                             .arg(log.dataUnitsRead() * 512000.0 / 1e12, 0, 'f', 2));
-    row(tr("Data written"), QStringLiteral("%1 TB")
-                                .arg(log.dataUnitsWritten() * 512000.0 / 1e12, 0, 'f', 2));
-    row(tr("Media errors"), QString::number(log.mediaErrors()),
-        log.mediaErrors() ? "#c0392b" : "#27ae60");
-    row(tr("Error log entries"), QString::number(log.numErrLogEntries()));
-    row(tr("Power-on hours"), QStringLiteral("%1 h (%2 power cycles, %3 unsafe shutdowns)")
-                                  .arg(log.powerOnHours())
-                                  .arg(log.powerCycleCount())
-                                  .arg(log.unsafeShutdowns()));
-    if (log.compositeTempTime() > 0)
-        row(tr("Time above warning temp"), QStringLiteral("%1 min").arg(log.compositeTempTime()),
-            "#e67e22");
-    html += "</table>";
-
-    // Raw JSON for completeness.
-    html += QStringLiteral("<h3>Raw smart-log (JSON)</h3><pre style='white-space:pre-wrap; color:gray'>%1</pre>")
-                .arg(QString::fromUtf8(QJsonDocument(log.raw).toJson(QJsonDocument::Indented))
-                         .toHtmlEscaped());
-
-    m_details->setHtml(html);
-}
-
-QString MainWindow::humanBytes(qint64 bytes)
-{
-    const char *units[] = {"B", "KiB", "MiB", "GiB", "TiB", "PiB"};
-    double v = static_cast<double>(bytes);
-    int u = 0;
-    while (v >= 1024.0 && u < 5) {
-        v /= 1024.0;
-        ++u;
-    }
-    return QStringLiteral("%1 %2").arg(v, 0, 'f', u == 0 ? 0 : 1).arg(QLatin1String(units[u]));
+    m_tray->setIcon(makeTrayIcon(healthColor(worst)));
+    m_tray->setToolTip(lines.join("<br>"));
 }

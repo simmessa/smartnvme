@@ -10,6 +10,7 @@ find_package(Qt5 REQUIRED COMPONENTS Widgets)
 add_executable(smartnvme
     src/main.cpp
     src/mainwindow.cpp
+    src/drivecard.cpp
     src/nvme.cpp
 )
 

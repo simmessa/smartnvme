@@ -5,14 +5,19 @@ A small Linux Qt 5 GUI for checking the health of NVMe drives, using
 
 ## Features
 
-- Lists all NVMe controllers via `nvme list -o json`
-- Shows SMART/health data per drive via `nvme smart-log <dev> -o json`:
-  - Overall health verdict (OK / Caution / Critical) with plain-language explanation
-  - Critical warning bits, temperature, life used %, available spare vs threshold
-  - Data read/written, media errors, error-log entries
-  - Power-on hours, power cycles, unsafe shutdowns, time above warning temp
-  - Raw smart-log JSON for full details
-- Optional "Run nvme via sudo" toggle (SMART log reads need root)
+- **Dashboard cards** ("Option A" design): one card per drive with a health ring
+  (available spare), temperature with session sparkline, life-used %, written-TB
+  bar, power-on stats, and a colored OK / Caution / Critical status pill
+- Dark theme styled after the mockups (`mockups/mockups.html`)
+- **Auto-refresh** with configurable interval (off / 10 s / 30 s / 1 min /
+  5 min / custom seconds), persisted via QSettings
+- **KDE status-bar (system tray) integration**:
+  - Stylized M.2 icon with a health-colored dot (worst drive health)
+  - Hover tooltip summarizing every drive
+  - Context menu: show/hide, refresh interval, refresh now, sudo toggle, quit
+  - Closing the window minimizes to the tray instead of quitting
+- Data via `nvme list -o json` + `nvme smart-log <dev> -o json`
+- Optional "sudo" toggle (SMART log reads need root)
 
 ## Dependencies
 
