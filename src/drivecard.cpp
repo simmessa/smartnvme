@@ -274,14 +274,14 @@ double DriveCard::estimatedRatedTbw() const
 {
     if (m_capacityBytes <= 0)
         return 0;
-    return m_capacityBytes / (1024.0 * 1024.0 * 1024.0 * 1024.0) * 400.0;
+    return m_capacityBytes / (1024.0 * 1024.0 * 1024.0 * 1024.0) * 300.0;
 }
 
 void DriveCard::updateWriteLabel()
 {
     const double rated = estimatedRatedTbw();
     const QString tip = tr("NVMe drives do not expose a rated endurance (TBW) "
-                           "field. The estimate assumes ~400 TBW per TiB of "
+                           "field. The estimate assumes ~300 TBW per TiB of "
                            "drive capacity (typical for consumer TLC/QLC SSDs). "
                            "Check your drive's datasheet for the exact rating.");
     m_writeBar->setToolTip(tip);
@@ -290,7 +290,7 @@ void DriveCard::updateWriteLabel()
         m_writeValue->setText(QStringLiteral("%1 / ~%2 TB (est.)")
                                   .arg(m_writtenTb, 0, 'f', 1)
                                   .arg(rated, 0, 'f', 0));
-        m_writeHint->setText(tr("rated TBW estimated: %1 TiB capacity × ~400 TBW/TiB")
+        m_writeHint->setText(tr("rated TBW estimated: %1 TiB capacity × ~300 TBW/TiB")
                                  .arg(m_capacityBytes / (1024.0 * 1024.0 * 1024.0 * 1024.0),
                                       0, 'f', 1));
     } else {
@@ -303,7 +303,7 @@ void DriveCard::updateWriteLabel()
 double DriveCard::endurancePercent(double writtenTb) const
 {
     // NVMe exposes no standard TBW field, so estimate the rated endurance from
-    // total capacity using a typical consumer TLC/QLC heuristic of ~400 TBW per
+    // total capacity using a typical consumer TLC/QLC heuristic of ~300 TBW per
     // TiB of capacity. With no capacity info, fall back to a 1 PiB scale.
     const double ratedTbw = estimatedRatedTbw();
     if (ratedTbw <= 0)
