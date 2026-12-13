@@ -10,7 +10,7 @@ A small Linux Qt 5 GUI for checking the health of NVMe drives, using
   bar, power-on stats, and a colored OK / Caution / Critical status pill
 - Dark theme styled after the mockups (`mockups/mockups.html`)
 - **Auto-refresh** with configurable interval (off / 10 s / 30 s / 1 min /
-  5 min / custom seconds), persisted via QSettings
+  5 min / 1 hour / custom, max 1 hour), default 5 minutes, persisted via QSettings
 - **KDE status-bar (system tray) integration**:
   - Stylized M.2 icon with a health-colored dot (worst drive health)
   - Hover tooltip summarizing every drive
@@ -37,6 +37,15 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ./build/smartnvme
 ```
+
+### AppImage
+
+```sh
+./packaging/build-appimage.sh   # outputs dist/SmartNVMe-x86_64.AppImage
+```
+
+Bundles the Qt 5 runtime; `nvme-cli` and `sudo` remain system dependencies
+(the app invokes `nvme` through sudo for SMART access).
 
 Note: `nvme list` usually works as a normal user, but `nvme smart-log` requires
 root on most systems — tick the sudo checkbox in the app (configure passwordless

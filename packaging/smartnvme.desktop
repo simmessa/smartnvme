@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=SmartNVMe
+Comment=NVMe drive health viewer powered by nvme-cli
+Exec=smartnvme
+Icon=smartnvme
+Terminal=false
+Categories=System;Monitor;Qt;
+Keywords=nvme;smart;health;disk;ssd;

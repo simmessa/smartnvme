@@ -26,13 +26,15 @@
 
 namespace {
 
-const int kIntervalSeconds[] = {0, 10, 30, 60, 300}; // index 5 = custom
+const int kIntervalSeconds[] = {0, 10, 30, 60, 300, 3600}; // index 6 = custom
+constexpr int kMaxCustomIntervalSecs = 3600; // 1 hour
 const char *kIntervalLabels[] = {
     QT_TR_NOOP("Off (manual only)"),
     "Every 10 seconds",
     "Every 30 seconds",
     "Every minute",
     "Every 5 minutes",
+    "Every hour",
     "Custom…",
 };
 
@@ -97,9 +99,9 @@ MainWindow::MainWindow(QWidget *parent)
         restoreGeometry(settings.value("windowGeometry").toByteArray());
     else
         resize(760, 640);
-    m_intervalIndex = settings.value("intervalIndex", 2).toInt();
-    if (m_intervalIndex < 0 || m_intervalIndex > 5)
-        m_intervalIndex = 2;
+    m_intervalIndex = settings.value("intervalIndex", 4).toInt(); // default: 5 min
+    if (m_intervalIndex < 0 || m_intervalIndex > 6)
+        m_intervalIndex = 4;
     m_intervalCombo->setCurrentIndex(m_intervalIndex);
     applyInterval();
 
@@ -221,11 +223,11 @@ void MainWindow::buildTray()
     m_trayMenu->addSeparator();
 
     auto *intervalMenu = m_trayMenu->addMenu(tr("Refresh interval"));
-    for (int i = 0; i < 6; ++i) {
+    for (int i = 0; i < 7; ++i) {
         auto *act = intervalMenu->addAction(tr(kIntervalLabels[i]));
         act->setData(i);
         connect(act, &QAction::triggered, this, [this, i]() {
-            if (i == 5)
+            if (i == 6)
                 setCustomInterval();
             else {
                 m_intervalCombo->setCurrentIndex(i);
@@ -287,9 +289,9 @@ void MainWindow::closeEvent(QCloseEvent *event)
 
 void MainWindow::onIntervalChanged(int index)
 {
-    if (index == 5) {
+    if (index == 6) {
         // Restore previous index while asking for a custom value.
-        m_intervalCombo->setCurrentIndex(m_intervalIndex < 5 ? m_intervalIndex : 2);
+        m_intervalCombo->setCurrentIndex(m_intervalIndex < 6 ? m_intervalIndex : 4);
         setCustomInterval();
         return;
     }
@@ -302,14 +304,15 @@ void MainWindow::setCustomInterval()
 {
     bool ok = false;
     const int secs = QInputDialog::getInt(this, tr("Custom refresh interval"),
-                                           tr("Interval (seconds):"), 120, 5, 86400, 5, &ok);
+                                           tr("Interval (seconds):"), 300, 5,
+                                           kMaxCustomIntervalSecs, 5, &ok);
     if (!ok)
         return;
     // Custom intervals live in settings; combo shows "Custom…".
-    m_intervalIndex = 5;
-    m_intervalCombo->setCurrentIndex(5);
+    m_intervalIndex = 6;
+    m_intervalCombo->setCurrentIndex(6);
     QSettings s;
-    s.setValue("intervalIndex", 5);
+    s.setValue("intervalIndex", 6);
     s.setValue("customIntervalSeconds", secs);
     m_timer->start(secs * 1000);
     m_statusLabel->setText(tr("Auto-refresh every %1 s").arg(secs));
@@ -317,8 +320,10 @@ void MainWindow::setCustomInterval()
 
 void MainWindow::applyInterval()
 {
-    if (m_intervalIndex == 5) {
-        const int secs = QSettings().value("customIntervalSeconds", 120).toInt();
+    if (m_intervalIndex == 6) {
+        const int secs =
+            qBound(5, QSettings().value("customIntervalSeconds", 300).toInt(),
+                   kMaxCustomIntervalSecs);
         if (secs >= 5)
             m_timer->start(secs * 1000);
         m_statusLabel->setText(tr("Auto-refresh every %1 s (custom)").arg(secs));
