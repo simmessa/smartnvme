@@ -60,8 +60,8 @@ void HealthRing::paintEvent(QPaintEvent *)
     const int span = -qRound(360.0 * 16.0 * m_value / 100.0);
     p.drawArc(r.adjusted(w / 2.0, w / 2.0, -w / 2.0, -w / 2.0), 90 * 16, span);
 
-    // Center text
-    p.setPen(palette().color(QPalette::Text));
+    // Center text (explicit light color: stylesheet doesn't restyle the palette)
+    p.setPen(QColor("#e8eaf0"));
     QFont f = font();
     f.setBold(true);
     f.setPointSizeF(f.pointSizeF() + 2);
@@ -197,7 +197,7 @@ DriveCard::DriveCard(const NvmeDrive &drive, QWidget *parent)
     m_writeBar->setTextVisible(false);
     m_writeBar->setFixedHeight(7);
     m_writeBar->setStyleSheet(
-        "QProgressBar{border:none;background:#23283440;border-radius:4px;}"
+        "QProgressBar{border:none;background:#232834;border-radius:4px;}"
         "QProgressBar::chunk{border-radius:4px;background:#4f8cff;}");
     m_writeValue = new QLabel(tr("—"), this);
     m_writeValue->setStyleSheet("color:gray;");
@@ -278,7 +278,7 @@ void DriveCard::applySmart(const SmartLog &log)
     // Temperature
     const double t = log.temperatureCelsius();
     if (t >= 0) {
-        QString colorStyle = "black";
+        QString colorStyle = "#e8eaf0";
         if (t >= 70)
             colorStyle = "#e74c3c";
         else if (t >= 60)

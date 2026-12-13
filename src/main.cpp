@@ -33,6 +33,19 @@ int main(int argc, char *argv[])
     app.setApplicationDisplayName("SmartNVMe");
     app.setStyleSheet(QString::fromUtf8(kDarkTheme));
 
+    // Dark base palette so palette()-based painting (custom widgets) matches.
+    QPalette pal;
+    pal.setColor(QPalette::Window, QColor("#0f1115"));
+    pal.setColor(QPalette::Base, QColor("#171a21"));
+    pal.setColor(QPalette::AlternateBase, QColor("#1e222b"));
+    pal.setColor(QPalette::Text, QColor("#e8eaf0"));
+    pal.setColor(QPalette::Button, QColor("#1e222b"));
+    pal.setColor(QPalette::ButtonText, QColor("#e8eaf0"));
+    pal.setColor(QPalette::Highlight, QColor("#4f8cff"));
+    pal.setColor(QPalette::HighlightedText, QColor("#ffffff"));
+    pal.setColor(QPalette::PlaceholderText, QColor("#8b93a5"));
+    app.setPalette(pal);
+
     MainWindow w;
     w.show();
     return app.exec();
