@@ -77,6 +77,7 @@ private:
     QLabel *m_powerValue = nullptr;
     QLabel *m_warnLabel = nullptr;
     QProgressBar *m_writeBar = nullptr;
+    QLabel *m_writeHint = nullptr;
     QString m_verdict;
     qint64 m_capacityBytes = 0;
     double m_writtenTb = 0.0; // cached so setCapacityBytes can re-render

@@ -201,12 +201,19 @@ DriveCard::DriveCard(const NvmeDrive &drive, QWidget *parent)
         "QProgressBar::chunk{border-radius:4px;background:#4f8cff;}");
     m_writeValue = new QLabel(tr("—"), this);
     m_writeValue->setStyleSheet("color:gray;");
+    m_writeHint = new QLabel(this);
+    m_writeHint->setStyleSheet("color:gray; font-size:10px;");
+    m_writeHint->setWordWrap(true);
     auto *writeRow = new QHBoxLayout;
     writeRow->setSpacing(8);
     writeRow->addWidget(m_writeBar, 1);
     writeRow->addWidget(m_writeValue, 0);
+    auto *writeBox = new QVBoxLayout;
+    writeBox->setSpacing(3);
+    writeBox->addLayout(writeRow);
+    writeBox->addWidget(m_writeHint);
     auto *writeHost = new QWidget(this);
-    writeHost->setLayout(writeRow);
+    writeHost->setLayout(writeBox);
     stats->addWidget(writeKey, 2, 0);
     stats->addWidget(writeHost, 2, 1);
 
@@ -273,12 +280,24 @@ double DriveCard::estimatedRatedTbw() const
 void DriveCard::updateWriteLabel()
 {
     const double rated = estimatedRatedTbw();
-    if (rated > 0)
+    const QString tip = tr("NVMe drives do not expose a rated endurance (TBW) "
+                           "field. The estimate assumes ~400 TBW per TiB of "
+                           "drive capacity (typical for consumer TLC/QLC SSDs). "
+                           "Check your drive's datasheet for the exact rating.");
+    m_writeBar->setToolTip(tip);
+    m_writeValue->setToolTip(tip);
+    if (rated > 0) {
         m_writeValue->setText(QStringLiteral("%1 / ~%2 TB (est.)")
                                   .arg(m_writtenTb, 0, 'f', 1)
                                   .arg(rated, 0, 'f', 0));
-    else
+        m_writeHint->setText(tr("rated TBW estimated: %1 TiB capacity × ~400 TBW/TiB")
+                                 .arg(m_capacityBytes / (1024.0 * 1024.0 * 1024.0 * 1024.0),
+                                      0, 'f', 1));
+    } else {
         m_writeValue->setText(QStringLiteral("%1 TB").arg(m_writtenTb, 0, 'f', 1));
+        m_writeHint->setText(tr("capacity unknown — bar uses a 1 PiB reference scale"));
+    }
+    m_writeHint->setToolTip(tip);
 }
 
 double DriveCard::endurancePercent(double writtenTb) const
