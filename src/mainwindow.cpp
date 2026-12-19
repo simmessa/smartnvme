@@ -241,6 +241,15 @@ void MainWindow::buildTray()
     auto *rootAction = m_trayMenu->addAction(tr("🔑 Enter root password…"));
     connect(rootAction, &QAction::triggered, this, [this]() { promptRootPassword(false); });
     m_trayMenu->addSeparator();
+    auto *aboutAction = m_trayMenu->addAction(tr("About SmartNVMe…"));
+    connect(aboutAction, &QAction::triggered, this, [this]() {
+        QMessageBox::about(
+            this, tr("About SmartNVMe"),
+            tr("<b>SmartNVMe %1</b><br>"
+               "NVMe drive health viewer powered by nvme-cli.<br><br>"
+               "MIT licensed. Data via nvme list / nvme smart-log / nvme id-ctrl.")
+                .arg(QString::fromUtf8(SMARTNVME_VERSION)));
+    });
     auto *quitAction = m_trayMenu->addAction(tr("Quit"));
     connect(quitAction, &QAction::triggered, this, [this]() {
         m_quitting = true;

@@ -5,6 +5,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${1:-$ROOT/dist}"
+VERSION="$(sed -n 's/^project(smartnvme VERSION \([0-9.]*\).*/\1/p' "$ROOT/CMakeLists.txt")"
+[ -n "$VERSION" ] || { echo "could not determine version from CMakeLists.txt" >&2; exit 1; }
 BUILD="$ROOT/build"
 APPDIR="$BUILD/AppDir"
 LIB="$APPDIR/usr/lib"
@@ -105,6 +107,6 @@ mkdir -p "$APPDIR/usr/share/metainfo"
 
 # --- Pack ---
 mkdir -p "$OUT"
-ARCH=x86_64 "${AI[@]}" "$APPDIR" "$OUT/SmartNVMe-x86_64.AppImage"
-chmod +x "$OUT/SmartNVMe-x86_64.AppImage"
-echo "Built: $OUT/SmartNVMe-x86_64.AppImage"
+ARCH=x86_64 "${AI[@]}" "$APPDIR" "$OUT/SmartNVMe-${VERSION}-x86_64.AppImage"
+chmod +x "$OUT/SmartNVMe-${VERSION}-x86_64.AppImage"
+echo "Built: $OUT/SmartNVMe-${VERSION}-x86_64.AppImage"
