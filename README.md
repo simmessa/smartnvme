@@ -56,3 +56,6 @@ sudo for nvme if you don't want a terminal prompt), or run the app with sudo.
 - `src/nvme.h/.cpp` — async nvme-cli wrapper (QProcess) + SMART verdict logic
 - `src/mainwindow.h/.cpp` — Qt UI: drive list + colored health report
 - `src/main.cpp` — entry point
+## License
+
+MIT — see [LICENSE](LICENSE).
