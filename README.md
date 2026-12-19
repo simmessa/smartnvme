@@ -3,6 +3,8 @@
 A small Linux Qt 5 GUI for checking the health of NVMe drives, using
 [nvme-cli](https://github.com/linux-nvme/nvme-cli) behind the scenes.
 
+![SmartNVMe screenshot](screenshots/Screenshot_20261219_120451.png)
+
 ## Features
 
 - **Dashboard cards** ("Option A" design): one card per drive with a health ring
